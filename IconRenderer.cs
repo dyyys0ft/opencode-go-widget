@@ -113,8 +113,8 @@ internal static class IconRenderer
             g.DrawArc(arcPen, ringRect, -90f, sweep);
         }
 
-        // Center label: remaining % for the 5h window (the fast meter)
-        string text = ok ? Math.Round(100 - pct).ToString("0") : "–";
+        // Center label: current (used) % for the 5h window (the fast meter)
+        string text = ok ? Math.Round(pct).ToString("0") : "–";
         float textPx = s * (text.Length >= 3 ? 0.3f : 0.4f);
         using var font = MakeFont(textPx) ?? new Font("Segoe UI", textPx, FontStyle.Bold, GraphicsUnit.Pixel);
         using var textBrush = new SolidBrush(ok ? Color.FromArgb(235, 241, 250) : Color.FromArgb(148, 163, 184));

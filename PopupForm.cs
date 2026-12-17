@@ -7,7 +7,8 @@ namespace OpenCodeGoWidget;
 /// <summary>
 /// Compact always-on-top panel: three circular ring gauges labelled 5h · Wk · Mo
 /// and a pin button that keeps the widget visible on screen.
-/// Colour is driven by REMAINING usage: green &gt; 85%, yellow 85%..20%, red &lt; 20%.
+/// Each ring shows the CURRENT (used) % and fills with it; colour by usage:
+/// green when used &lt; 15% (remaining &gt; 85), yellow 15..80%, red above 80%.
 /// </summary>
 internal sealed class PopupForm : Form
 {
@@ -280,13 +281,14 @@ internal sealed class PopupForm : Form
     }
 
     /// <summary>
-    /// Colour by REMAINING usage: green &gt; 85, yellow 85..20, red &lt; 20.
+    /// Colour by CURRENT usage (used %):
+    /// green when used &lt; 15 (remaining &gt; 85), yellow 15..80, red above 80.
     /// </summary>
     private static Color RemainingColor(double remaining)
     {
-        if (remaining > 85) return Color.FromArgb(74, 222, 128);  // green
-        if (remaining >= 20) return Color.FromArgb(251, 191, 36); // yellow/amber
-        return Color.FromArgb(248, 113, 113);                     // red
+        if (remaining > 85) return Color.FromArgb(74, 222, 128);  // green  (used < 15%)
+        if (remaining >= 20) return Color.FromArgb(251, 191, 36); // yellow (used 15..80%)
+        return Color.FromArgb(248, 113, 113);                     // red    (used > 80%)
     }
 
     private static void DrawRing(Graphics g, int x, int y, MeterInfo? m, string label)
@@ -311,12 +313,12 @@ internal sealed class PopupForm : Form
             g.DrawArc(arcPen, ring, -90f, sweep);
         }
 
-        // Center value = remaining %, white with a subtle tint in the label below.
+        // Center value = CURRENT (used) %, white with a subtle tint in the label below.
         using (var pctFont = new Font("Segoe UI", ok ? 14f : 12f, FontStyle.Bold, GraphicsUnit.Point))
         using (var pctBrush = new SolidBrush(ok ? TextMain : TextFaint))
         using (var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
         {
-            string value = ok ? Math.Round(remaining) + "%" : "–";
+            string value = ok ? Math.Round(pctUsed) + "%" : "–";
             g.DrawString(value, pctFont, pctBrush, new RectangleF(rect.X, rect.Y - 1.5f, rect.Width, rect.Height), fmt);
         }
 
