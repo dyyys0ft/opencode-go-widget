@@ -18,13 +18,14 @@ internal sealed class PopupForm : Form
     private static readonly Color TextFaint = Color.FromArgb(100, 116, 139);
     private static readonly Color Track = Color.FromArgb(44, 54, 70);
 
-    // Layout: 3 rings of 62px with 10px gaps, 10px side padding => 226px wide.
+    // Layout: header label on top, then 3 rings of 62px with 10px gaps, 10px side padding.
     private const int W = 226;
-    private const int H = 128;
+    private const int H = 142;
     private const int PadX = 10;
+    private const int HeaderH = 20;
     private const int RingSize = 62;
     private const int RingGap = 10;
-    private const int RingTop = 25;
+    private const int RingTop = 42;
     private const int LabelBelow = 16;
     private const float CornerRadius = 12f;
 
@@ -209,16 +210,33 @@ internal sealed class PopupForm : Form
         using (var borderPen = new Pen(Border, 1f))
             g.DrawPath(borderPen, borderPath);
 
+        DrawHeader(g);
         DrawRings(g);
         DrawTopButtons(g);
         DrawFooter(g);
+    }
+
+    /// <summary>"OPENCODE GO" wordmark at the very top of the widget.</summary>
+    private void DrawHeader(Graphics g)
+    {
+        using var headerFont = new Font("Segoe UI", 7.5f, FontStyle.Bold, GraphicsUnit.Point);
+        using var headerBrush = new SolidBrush(Color.FromArgb(148, 163, 184));
+        // Manual letter spacing for a crisp, tiny wordmark.
+        const string text = "OPENCODE GO";
+        float x = PadX + 1;
+        float y = 5;
+        foreach (char ch in text)
+        {
+            g.DrawString(ch.ToString(), headerFont, headerBrush, x, y);
+            x += g.MeasureString(ch.ToString(), headerFont).Width + 0.6f;
+        }
     }
 
     /// <summary>Tiny pin (always on screen) + refresh buttons in the top-right corner.</summary>
     private void DrawTopButtons(Graphics g)
     {
         const int size = 18;
-        const int top = 5;
+        const int top = 3;
         const int right = 8;
         _hitRefresh = new Rectangle(ClientSize.Width - right - size, top, size, size);
         _hitPin = new Rectangle(_hitRefresh.X - size - 4, top, size, size);

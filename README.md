@@ -8,6 +8,7 @@ taskbar tray icon.
 
 - **Tray icon** = a ring gauge with the **remaining % of the 5-hour window**
 - **Click the icon** → a compact rounded widget with three circular ring gauges, each labelled:
+  - the small **OPENCODE GO** wordmark sits at the very top
   - **5h** — rolling 5-hour window (% left)
   - **Week** — weekly limit, resets Monday 00:00 UTC
   - **Month** — monthly limit, billing period
