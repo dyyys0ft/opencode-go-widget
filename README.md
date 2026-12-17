@@ -1,17 +1,23 @@
 # OpenCode Go Widget
 
-A tiny native Windows tray widget (C# / .NET 9 WinForms, single ~200 KB exe) that shows your
-**OpenCode Go** plan usage at a glance and lives in the **taskbar system tray**.
+A tiny native Windows tray widget (C# / .NET 9 WinForms) that shows your
+**OpenCode Go** plan usage at a glance — a small always-on-top circular widget plus a
+taskbar tray icon.
 
 ![screenshot](docs/screenshot.png)
 
 - **Tray icon** = a ring gauge with the **remaining % of the 5-hour window** (green → amber → red as you approach the limit)
-- **Click the icon** → a rounded dark popup with the three Go meters:
-  - **5-Hour Limit** (rolling window) — % left, $ used, progress bar, reset countdown
-  - **Weekly Limit** — resets Monday 00:00 UTC
-  - **Monthly Limit** — billing period
+- **Click the icon** → a **tiny rounded widget with three circular ring gauges**:
+  - **5h** — rolling 5-hour window (% left)
+  - **Wk** — weekly limit, resets Monday 00:00 UTC
+  - **Mo** — monthly limit, billing period
+  - % shown = **remaining**; the ring arc fills with the % **used**
+- **Pin button** (top-right, tiny pushpin) → keeps the widget **always on screen** and always on top.
+  Click it again to unpin; unpinned the widget hides as soon as it loses focus.
+  While pinned you can drag it anywhere by its background; its position is remembered.
+- **Refresh button** (top-right, tiny ↻) → fetch usage now.
 - **Tooltip** shows all three: `OpenCode Go · 5h 89% left · Wk 90% left · Mo 87% left`
-- Polls every 60 s, updates the icon live, and works with **either**:
+- Polls every 60 s, updates the icon and widget live, and works with **either**:
   - an **OpenCode Go API key** (paste it in Settings), or
   - the **local OpenCode login** (reads `~/.local/share/opencode/opencode.db`, no key needed)
 
@@ -26,9 +32,10 @@ A tiny native Windows tray widget (C# / .NET 9 WinForms, single ~200 KB exe) tha
    - Or leave the key empty if you have OpenCode signed in on the same machine — the widget
      reads your Console OAuth credential from `opencode.db` and calls
      `GET https://opencode.ai/console/api/go/status`.
-4. The icon will show your 5h remaining %; click it to see all three meters.
+4. The icon shows your 5h remaining %; click it for the tiny circular widget with all three meters.
+5. Tap the **pin** in the widget's top-right corner to keep it on screen permanently.
 
-Right-click menu: **Show usage · Refresh now · Settings… · Open OpenCode Console · Open widget log · Quit**.
+Right-click menu: **Show usage · Refresh now · Pin widget on screen · Settings… · Open OpenCode Console · Open widget log · Quit**.
 
 > The tray icon is promoted to the always-visible area of the Windows 11 taskbar automatically
 > (via `HKCU\Control Panel\NotifyIconSettings`).
@@ -59,12 +66,13 @@ Single-file self-contained publish (no .NET runtime needed on the target machine
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
 ```
 
-`--popup` opens the details popup right after startup (handy for a shortcut or a first run).
+`--popup` opens the widget right after startup (handy for a shortcut or a first run).
 
 ## Config & logs
 
-- Settings: `%APPDATA%\OpenCodeGoWidget\config.json` (the API key is stored there in plain text — as
-  with any CLI config; you can also use the local login and skip the key)
+- Settings: `%APPDATA%\OpenCodeGoWidget\config.json` — includes `Pinned`, `WidgetX`, `WidgetY`
+  so the pinned widget reopens where you left it. The API key is stored there in plain text — as
+  with any CLI config; you can also use the local login and skip the key.
 - Log: `%LOCALAPPDATA%\OpenCodeGoWidget\widget.log`
 
 ## License

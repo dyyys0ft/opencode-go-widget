@@ -10,6 +10,13 @@ internal sealed class AppConfig
     public int PollSeconds { get; set; } = 60;
     public bool UseLocalOpenCode { get; set; } = true;
 
+    /// <summary>True = the compact widget stays on screen (always on top).</summary>
+    public bool Pinned { get; set; }
+
+    /// <summary>Last position while pinned (logical pixels).</summary>
+    public int? WidgetX { get; set; }
+    public int? WidgetY { get; set; }
+
     private static string Dir => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OpenCodeGoWidget");
 
@@ -44,5 +51,6 @@ internal sealed class AppConfig
         catch { }
     }
 
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool HasApiKey => !string.IsNullOrWhiteSpace(ApiKey);
 }

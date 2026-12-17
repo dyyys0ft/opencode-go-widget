@@ -79,14 +79,29 @@ internal sealed class TrayContext : ApplicationContext
         _popup.OpenConsoleRequested += () => OpenUrl("https://opencode.ai/console/go");
         _popup.SettingsRequested += OpenSettings;
         _popup.QuitRequested += () => ExitThread();
+        _popup.PinnedChanged += _ => PersistPinState();
+        _popup.Move += (_, _) =>
+        {
+            if (_popup.IsPinned && _popup.Visible)
+            {
+                _cfg.WidgetX = _popup.Left;
+                _cfg.WidgetY = _popup.Top;
+            }
+        };
         _popup.Deactivate += (_, _) =>
         {
+            // A pinned widget stays on screen; an unpinned one hides on blur.
+            if (!_popup.Visible || _popup.IsPinned) return;
             // Ignore the deactivate that fires right after Show() from the
             // tray click (the tray still owns activation for a moment).
-            if (!_popup.Visible) return;
             if (Environment.TickCount64 - _popupShownAt < 400) return;
+            Program.Log("Deactivate -> hiding popup");
             _popup.Hide();
         };
+
+        // Restore pinned state from the previous session.
+        _popup.IsPinned = _cfg.Pinned;
+        Program.Log("Startup pin state = " + _popup.IsPinned);
 
         _menu = BuildMenu();
         _tray.ContextMenuStrip = _menu;
@@ -138,14 +153,17 @@ internal sealed class TrayContext : ApplicationContext
         _firstIdleDone = true;
         Application.Idle -= OnFirstIdle;
         _ = FetchAsync(showPopup: false);
-        if (_openPopupOnStart)
+        if (_openPopupOnStart || _cfg.Pinned)
         {
-            var showTimer = new System.Windows.Forms.Timer { Interval = 700 };
+            var showTimer = new System.Windows.Forms.Timer { Interval = 900 };
             showTimer.Tick += (_, _) =>
             {
                 showTimer.Stop();
                 showTimer.Dispose();
-                ShowPopup();
+                if (_cfg.Pinned) ShowPinnedAtStartup();
+                else ShowPopup();
+                // Refresh the snapshot right after showing so the rings have live values.
+                _ = FetchAsync(showPopup: false);
             };
             showTimer.Start();
         }
@@ -156,6 +174,7 @@ internal sealed class TrayContext : ApplicationContext
         var menu = new ContextMenuStrip();
         menu.Items.Add("Show usage", null, (_, _) => ShowPopup());
         menu.Items.Add("Refresh now", null, (_, _) => _ = FetchAsync(showPopup: false));
+        menu.Items.Add("Pin widget on screen", null, (_, _) => TogglePin());
         menu.Items.Add("Settings…", null, (_, _) => OpenSettings());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Open OpenCode Console", null, (_, _) => OpenUrl("https://opencode.ai/console/go"));
@@ -174,13 +193,56 @@ internal sealed class TrayContext : ApplicationContext
         _popup.Show();
         _popup.Activate();
         _popup.StartTicking();
-        Program.Log($"ShowPopup visible={_popup.Visible} rect={_popup.Bounds}");
+        Program.Log($"ShowPopup visible={_popup.Visible} rect={_popup.Bounds} pinned={_popup.IsPinned}");
+    }
+
+    private void ShowPinnedAtStartup()
+    {
+        if (!_cfg.Pinned) return;
+        _popup.SetSnapshot(_snap);
+        PositionPopup();
+        _popup.Show();
+        _popup.StartTicking();
+        Program.Log($"Pinned widget shown at {_popup.Bounds}");
+    }
+
+    private void TogglePin()
+    {
+        _popup.IsPinned = !_popup.IsPinned;
+        PersistPinState();
+        if (_popup.IsPinned)
+        {
+            if (!_popup.Visible) { PositionPopup(); _popup.Show(); _popup.StartTicking(); }
+        }
+        else
+        {
+            _popup.Hide();
+        }
     }
 
     private void TogglePopup()
     {
         if (_popup.Visible) { _popup.Hide(); return; }
         ShowPopup();
+    }
+
+    private void PositionPopup()
+    {
+        var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 720);
+        var area = Screen.FromPoint(Cursor.Position).WorkingArea;
+        // Prefer remembering a pinned position; otherwise dock just above the tray.
+        if (_cfg.WidgetX.HasValue && _cfg.WidgetY.HasValue)
+        {
+            int px = Math.Clamp(_cfg.WidgetX.Value, area.Left + 4, area.Right - _popup.Width - 4);
+            int py = Math.Clamp(_cfg.WidgetY.Value, area.Top + 4, area.Bottom - _popup.Height - 4);
+            _popup.Location = new Point(px, py);
+            return;
+        }
+        int x = area.Right - _popup.Width - 8;
+        // Default: sit just above the taskbar on the right (tray area).
+        int y = area.Bottom - _popup.Height - 8;
+        if (y < area.Top + 8) y = area.Top + 8;
+        _popup.Location = new Point(x, y);
     }
 
     private void OpenSettings()
@@ -197,15 +259,21 @@ internal sealed class TrayContext : ApplicationContext
         }
     }
 
-    private void PositionPopup()
+    private void PersistPinState()
     {
-        var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 720);
-        var area = Screen.FromPoint(Cursor.Position).WorkingArea;
-        int x = area.Right - _popup.Width - 8;
-        // Default: sit just above the taskbar on the right (tray area).
-        int y = area.Bottom - _popup.Height - 8;
-        if (y < area.Top + 8) y = area.Top + 8;
-        _popup.Location = new Point(x, y);
+        _cfg.Pinned = _popup.IsPinned;
+        if (_popup.IsPinned)
+        {
+            _cfg.WidgetX = _popup.Left;
+            _cfg.WidgetY = _popup.Top;
+        }
+        else
+        {
+            _cfg.WidgetX = null;
+            _cfg.WidgetY = null;
+        }
+        _cfg.Save();
+        Program.Log($"Widget pinned={_cfg.Pinned} at {_cfg.WidgetX},{_cfg.WidgetY}");
     }
 
     private async Task FetchAsync(bool showPopup)
