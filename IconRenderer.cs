@@ -63,9 +63,11 @@ internal static class IconRenderer
     public static Color StatusColor(double percent, bool ok = true)
     {
         if (!ok) return Color.FromArgb(148, 163, 184); // slate-400
-        if (percent >= 90) return Color.FromArgb(248, 113, 113); // red-400
-        if (percent >= 70) return Color.FromArgb(251, 191, 36);  // amber-400
-        return Color.FromArgb(74, 222, 128);                      // green-400
+        // Colour is driven by REMAINING usage: green > 85%, yellow 85..20%, red < 20%.
+        double remaining = 100 - percent;
+        if (remaining > 85) return Color.FromArgb(74, 222, 128);  // green-400
+        if (remaining >= 20) return Color.FromArgb(251, 191, 36); // amber-400
+        return Color.FromArgb(248, 113, 113);                     // red-400
     }
 
     /// <summary>Render the icon at <paramref name="size"/> px using the current status.</summary>

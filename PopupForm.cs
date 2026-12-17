@@ -5,8 +5,9 @@ using System.Drawing.Text;
 namespace OpenCodeGoWidget;
 
 /// <summary>
-/// Tiny always-on-top panel: three circular ring gauges (5h · Week · Month) and
-/// a pin button that keeps the widget visible on screen.
+/// Compact always-on-top panel: three circular ring gauges labelled 5h · Wk · Mo
+/// and a pin button that keeps the widget visible on screen.
+/// Colour is driven by REMAINING usage: green &gt; 85%, yellow 85%..20%, red &lt; 20%.
 /// </summary>
 internal sealed class PopupForm : Form
 {
@@ -17,13 +18,14 @@ internal sealed class PopupForm : Form
     private static readonly Color TextFaint = Color.FromArgb(100, 116, 139);
     private static readonly Color Track = Color.FromArgb(44, 54, 70);
 
-    // Layout: 3 rings of 46px with 14px gaps, 10px side padding => 196px wide.
-    private const int W = 196;
-    private const int H = 92;
+    // Layout: 3 rings of 62px with 10px gaps, 10px side padding => 226px wide.
+    private const int W = 226;
+    private const int H = 128;
     private const int PadX = 10;
-    private const int RingSize = 46;
-    private const int RingGap = 14;
+    private const int RingSize = 62;
+    private const int RingGap = 10;
     private const int RingTop = 25;
+    private const int LabelBelow = 16;
     private const float CornerRadius = 12f;
 
     private UsageSnapshot _snap = UsageSnapshot.Empty;
@@ -254,43 +256,64 @@ internal sealed class PopupForm : Form
         int x = PadX;
         DrawRing(g, x, RingTop, _snap.FiveHour, "5h");
         x += RingSize + RingGap;
-        DrawRing(g, x, RingTop, _snap.Week, "Wk");
+        DrawRing(g, x, RingTop, _snap.Week, "Week");
         x += RingSize + RingGap;
-        DrawRing(g, x, RingTop, _snap.Month, "Mo");
+        DrawRing(g, x, RingTop, _snap.Month, "Month");
+    }
+
+    /// <summary>
+    /// Colour by REMAINING usage: green &gt; 85, yellow 85..20, red &lt; 20.
+    /// </summary>
+    private static Color RemainingColor(double remaining)
+    {
+        if (remaining > 85) return Color.FromArgb(74, 222, 128);  // green
+        if (remaining >= 20) return Color.FromArgb(251, 191, 36); // yellow/amber
+        return Color.FromArgb(248, 113, 113);                     // red
     }
 
     private static void DrawRing(Graphics g, int x, int y, MeterInfo? m, string label)
     {
         var rect = new RectangleF(x, y, RingSize, RingSize);
-        const float thick = 5.5f;
+        const float thick = 7f;
         var ring = new RectangleF(rect.X + thick / 2, rect.Y + thick / 2, rect.Width - thick, rect.Height - thick);
 
         using var trackPen = new Pen(Track, thick);
         g.DrawEllipse(trackPen, ring);
 
         bool ok = m != null;
-        double pct = ok ? m!.Percent : 0;
-        var accent = IconRenderer.StatusColor(pct, ok);
+        double pctUsed = ok ? m!.Percent : 0;
+        double remaining = ok ? m!.RemainingPercent : 0;
+        // Colour from remaining usage; the arc itself shows usage (fills as you spend).
+        var accent = ok ? RemainingColor(remaining) : TextFaint;
 
-        if (ok && pct > 0.35)
+        if (ok && pctUsed > 0.35)
         {
             using var arcPen = new Pen(accent, thick) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-            float sweep = (float)Math.Min(359.4, pct * 3.6);
+            float sweep = (float)Math.Min(359.4, pctUsed * 3.6);
             g.DrawArc(arcPen, ring, -90f, sweep);
         }
 
-        // Center value = remaining %
-        using var pctFont = new Font("Segoe UI", ok ? 10.5f : 9.5f, FontStyle.Bold, GraphicsUnit.Point);
-        using var pctBrush = new SolidBrush(ok ? accent : TextFaint);
-        using var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-        string value = ok ? Math.Round(m!.RemainingPercent) + "%" : "–";
-        g.DrawString(value, pctFont, pctBrush, new RectangleF(rect.X, rect.Y - 1, rect.Width, rect.Height), fmt);
+        // Center value = remaining %, white with a subtle tint in the label below.
+        using (var pctFont = new Font("Segoe UI", ok ? 14f : 12f, FontStyle.Bold, GraphicsUnit.Point))
+        using (var pctBrush = new SolidBrush(ok ? TextMain : TextFaint))
+        using (var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+        {
+            string value = ok ? Math.Round(remaining) + "%" : "–";
+            g.DrawString(value, pctFont, pctBrush, new RectangleF(rect.X, rect.Y - 1.5f, rect.Width, rect.Height), fmt);
+        }
+
+        // Label under the ring, tinted with the status colour.
+        using var labelFont = new Font("Segoe UI", 8.5f, FontStyle.Bold, GraphicsUnit.Point);
+        using var labelBrush = new SolidBrush(ok ? accent : TextDim);
+        using var lfmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        g.DrawString(label, labelFont, labelBrush,
+            new RectangleF(x - 4, y + RingSize - 1, RingSize + 8, LabelBelow), lfmt);
     }
 
     /// <summary>Row of tiny text links under the rings: Settings · Console · Quit.</summary>
     private void DrawFooter(Graphics g)
     {
-        int y = ClientSize.Height - 19;
+        int y = ClientSize.Height - 17;
         using var smallFont = new Font("Segoe UI", 7.5f, FontStyle.Regular, GraphicsUnit.Point);
         using var faint = new SolidBrush(TextFaint);
         using var link = new SolidBrush(Color.FromArgb(125, 211, 252));

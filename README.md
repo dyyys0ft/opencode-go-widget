@@ -6,12 +6,13 @@ taskbar tray icon.
 
 ![screenshot](docs/screenshot.png)
 
-- **Tray icon** = a ring gauge with the **remaining % of the 5-hour window** (green → amber → red as you approach the limit)
-- **Click the icon** → a **tiny rounded widget with three circular ring gauges**:
+- **Tray icon** = a ring gauge with the **remaining % of the 5-hour window**
+- **Click the icon** → a compact rounded widget with three circular ring gauges, each labelled:
   - **5h** — rolling 5-hour window (% left)
-  - **Wk** — weekly limit, resets Monday 00:00 UTC
-  - **Mo** — monthly limit, billing period
-  - % shown = **remaining**; the ring arc fills with the % **used**
+  - **Week** — weekly limit, resets Monday 00:00 UTC
+  - **Month** — monthly limit, billing period
+  - The number shown is the **% remaining**; the ring arc fills with the % **used**
+  - **Colour by remaining usage:** green above 85% · yellow 85%–20% · red below 20%
 - **Pin button** (top-right, tiny pushpin) → keeps the widget **always on screen** and always on top.
   Click it again to unpin; unpinned the widget hides as soon as it loses focus.
   While pinned you can drag it anywhere by its background; its position is remembered.
