@@ -19,7 +19,8 @@ taskbar tray icon.
 - **Pin button** (top-right, tiny pushpin) → keeps the widget **always on screen** and always on top.
   Click it again to unpin; unpinned the widget hides as soon as it loses focus.
   While pinned you can drag it anywhere by its background; its position is remembered.
-- **Refresh button** (top-right, tiny ↻) → fetch usage now.
+- **Refresh button** (top-right, tiny ↻) → spins all three rings with a sky-blue orbiting loading
+  animation (values dimmed) while fresh usage is fetched, then shows the updated numbers.
 - **Tooltip** shows all three: `OpenCode Go · 5h 89% left · Wk 90% left · Mo 87% left`
 - Polls every 60 s, updates the icon and widget live, and works with **either**:
   - an **OpenCode Go API key** (paste it in Settings), or

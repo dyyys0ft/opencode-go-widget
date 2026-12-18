@@ -20,6 +20,9 @@ internal sealed class PopupForm : Form
     private static readonly Color TextDim = Color.FromArgb(148, 163, 184);
     private static readonly Color TextFaint = Color.FromArgb(100, 116, 139);
     private static readonly Color Track = Color.FromArgb(44, 54, 70);
+    private static readonly Color LoadingAccent = Color.FromArgb(125, 211, 252);
+    private static readonly Color LoadingTrailNear = Color.FromArgb(110, 125, 211, 252);
+    private static readonly Color LoadingTrailFar = Color.FromArgb(45, 125, 211, 252);
 
     // Layout: vertical wordmark rail on the left, then 3 rings of 62px with 10px gaps,
     // a monthly-reset line under them and the footer links at the bottom.
@@ -39,8 +42,7 @@ internal sealed class PopupForm : Form
     private string _statusLine = "";
     private bool _refreshing;
     private bool _pinned;
-    private long _tick;
-    private readonly System.Windows.Forms.Timer _anim = new() { Interval = 500 };
+    private readonly System.Windows.Forms.Timer _anim = new() { Interval = 30 };
 
     public event Action? RefreshRequested;
     public event Action? OpenConsoleRequested;
@@ -83,7 +85,11 @@ internal sealed class PopupForm : Form
 
         _anim.Tick += (_, _) =>
         {
-            _tick++;
+            if (!_refreshing || !Visible)
+            {
+                _anim.Stop();
+                return;
+            }
             Invalidate();
         };
     }
@@ -92,6 +98,7 @@ internal sealed class PopupForm : Form
     {
         _snap = snap;
         _refreshing = false;
+        _anim.Stop();
         if (snap.Ok)
             _statusLine = "Updated " + (snap.FetchedAt ?? DateTime.UtcNow).ToLocalTime().ToString("HH:mm:ss");
         else
@@ -103,18 +110,20 @@ internal sealed class PopupForm : Form
     {
         _refreshing = true;
         _statusLine = "Refreshing…";
+        if (Visible) _anim.Start();
         Invalidate();
     }
 
     public void StartTicking()
     {
-        _anim.Start();
+        if (_refreshing && Visible) _anim.Start();
+        Invalidate();
     }
 
     protected override void OnVisibleChanged(EventArgs e)
     {
         base.OnVisibleChanged(e);
-        if (Visible) _anim.Start(); else _anim.Stop();
+        if (Visible && _refreshing) _anim.Start(); else _anim.Stop();
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
@@ -314,11 +323,11 @@ internal sealed class PopupForm : Form
     private void DrawRings(Graphics g)
     {
         int x = RingsLeft;
-        DrawRing(g, x, RingTop, _snap.FiveHour, "5h");
+        DrawRing(g, x, RingTop, _snap.FiveHour, "5h", 0);
         x += RingSize + RingGap;
-        DrawRing(g, x, RingTop, _snap.Week, "Week");
+        DrawRing(g, x, RingTop, _snap.Week, "Week", 1);
         x += RingSize + RingGap;
-        DrawRing(g, x, RingTop, _snap.Month, "Month");
+        DrawRing(g, x, RingTop, _snap.Month, "Month", 2);
     }
 
     /// <summary>
@@ -332,7 +341,7 @@ internal sealed class PopupForm : Form
         return Color.FromArgb(248, 113, 113);                     // red    (used > 80%)
     }
 
-    private static void DrawRing(Graphics g, int x, int y, MeterInfo? m, string label)
+    private void DrawRing(Graphics g, int x, int y, MeterInfo? m, string label, int index)
     {
         var rect = new RectangleF(x, y, RingSize, RingSize);
         const float thick = 7f;
@@ -347,7 +356,12 @@ internal sealed class PopupForm : Form
         // Colour from remaining usage; the arc itself shows usage (fills as you spend).
         var accent = ok ? RemainingColor(remaining) : TextFaint;
 
-        if (ok && pctUsed > 0.35)
+        if (_refreshing)
+        {
+            // Indeterminate loading: replace the usage arc with orbiting comet arcs.
+            DrawLoadingRing(g, ring, thick, index);
+        }
+        else if (ok && pctUsed > 0.35)
         {
             using var arcPen = new Pen(accent, thick) { StartCap = LineCap.Round, EndCap = LineCap.Round };
             float sweep = (float)Math.Min(359.4, pctUsed * 3.6);
@@ -359,7 +373,7 @@ internal sealed class PopupForm : Form
         string value = ok ? Math.Round(pctUsed) + "%" : "–";
         float pctSize = !ok ? 12f : value.Length >= 4 ? 11f : 14f;
         using (var pctFont = new Font("Segoe UI", pctSize, FontStyle.Bold, GraphicsUnit.Point))
-        using (var pctBrush = new SolidBrush(ok ? TextMain : TextFaint))
+        using (var pctBrush = new SolidBrush(!ok ? TextFaint : _refreshing ? TextDim : TextMain))
         using (var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap })
         {
             g.DrawString(value, pctFont, pctBrush, new RectangleF(rect.X, rect.Y - 1.5f, rect.Width, rect.Height), fmt);
@@ -367,10 +381,29 @@ internal sealed class PopupForm : Form
 
         // Label under the ring, tinted with the status colour.
         using var labelFont = new Font("Segoe UI", 8.5f, FontStyle.Bold, GraphicsUnit.Point);
-        using var labelBrush = new SolidBrush(ok ? accent : TextDim);
+        using var labelBrush = new SolidBrush(ok && !_refreshing ? accent : TextDim);
         using var lfmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
         g.DrawString(label, labelFont, labelBrush,
             new RectangleF(x - 4, y + RingSize - 1, RingSize + 8, LabelBelow), lfmt);
+    }
+
+    /// <summary>
+    /// Animated loading spinner used on each ring while a manual refresh is in
+    /// flight: a bright arc with a fading comet tail orbits clockwise. The
+    /// three rings are slightly staggered and breathe in arc length.
+    /// </summary>
+    private static void DrawLoadingRing(Graphics g, RectangleF ring, float thick, int index)
+    {
+        double now = Environment.TickCount64 / 1000.0;
+        float head = (float)(now * 250.0 + index * 16.0) % 360f;
+        float sweep = 82f + 20f * MathF.Sin((float)(now * 5.2) - index * 0.8f);
+
+        using (var farPen = new Pen(LoadingTrailFar, thick) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            g.DrawArc(farPen, ring, head - 61f, 30f);
+        using (var nearPen = new Pen(LoadingTrailNear, thick) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            g.DrawArc(nearPen, ring, head - 29f, 27f);
+        using var arcPen = new Pen(LoadingAccent, thick) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        g.DrawArc(arcPen, ring, head, sweep);
     }
 
     /// <summary>

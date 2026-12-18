@@ -42,6 +42,7 @@ internal static class Program
 internal sealed class TrayContext : ApplicationContext
 {
     private const int PollMs = 60_000;
+    private const int ManualRefreshMinSpinMs = 700;
 
     private readonly NotifyIcon _tray;
     private readonly PopupForm _popup;
@@ -53,6 +54,7 @@ internal sealed class TrayContext : ApplicationContext
     private UsageSnapshot _snap = UsageSnapshot.Empty;
     private CancellationTokenSource? _inflight;
     private bool _fetching;
+    private long _refreshSpinUntil;
     private long _popupShownAt;
     private AppConfig _cfg = new();
     private GoUsageClient _client = null!;
@@ -75,7 +77,7 @@ internal sealed class TrayContext : ApplicationContext
                 _popup.Hide();
             }
         };
-        _popup.RefreshRequested += () => _ = FetchAsync(showPopup: false);
+        _popup.RefreshRequested += () => _ = FetchAsync(showPopup: false, manualRefresh: true);
         _popup.OpenConsoleRequested += () => OpenUrl("https://opencode.ai/console/go");
         _popup.SettingsRequested += OpenSettings;
         _popup.QuitRequested += () => ExitThread();
@@ -173,7 +175,7 @@ internal sealed class TrayContext : ApplicationContext
     {
         var menu = new ContextMenuStrip();
         menu.Items.Add("Show usage", null, (_, _) => ShowPopup());
-        menu.Items.Add("Refresh now", null, (_, _) => _ = FetchAsync(showPopup: false));
+        menu.Items.Add("Refresh now", null, (_, _) => _ = FetchAsync(showPopup: false, manualRefresh: true));
         menu.Items.Add("Pin widget on screen", null, (_, _) => TogglePin());
         menu.Items.Add("Settings…", null, (_, _) => OpenSettings());
         menu.Items.Add(new ToolStripSeparator());
@@ -276,20 +278,35 @@ internal sealed class TrayContext : ApplicationContext
         Program.Log($"Widget pinned={_cfg.Pinned} at {_cfg.WidgetX},{_cfg.WidgetY}");
     }
 
-    private async Task FetchAsync(bool showPopup)
+    private async Task FetchAsync(bool showPopup, bool manualRefresh = false)
     {
+        if (manualRefresh || showPopup)
+        {
+            // Show the ring loading animation immediately, even if a fetch is
+            // already in flight. Keep it up long enough to be visible when the
+            // request finishes almost instantly.
+            _refreshSpinUntil = Environment.TickCount64 + ManualRefreshMinSpinMs;
+            _popup.SetRefreshing();
+        }
+
         if (_fetching) return;
         _fetching = true;
         _inflight?.Cancel();
         _inflight = new CancellationTokenSource();
         var ct = _inflight.Token;
-        if (showPopup) { _popup.SetRefreshing(); ShowPopup(); }
+        if (showPopup) ShowPopup();
         try
         {
             var snap = await _client.FetchAsync(ct);
+
+            // Let the spinners complete their minimum visible run before
+            // swapping in the fresh numbers; a second click extends it.
+            long remainingMs;
+            while ((remainingMs = _refreshSpinUntil - Environment.TickCount64) > 0)
+                await Task.Delay((int)Math.Min(remainingMs, 50), ct);
+
             _snap = snap;
             ApplySnapshot(snap);
-            if (_popup.Visible) _popup.SetSnapshot(snap);
             if (!snap.Ok)
             {
                 Program.Log("Fetch failed: " + snap.Error);
@@ -314,6 +331,9 @@ internal sealed class TrayContext : ApplicationContext
         finally
         {
             _fetching = false;
+            // Always end the loading state, even if the popup is hidden or the
+            // fetch failed/cancelled, so the rings can never stay stuck spinning.
+            _popup.SetSnapshot(_snap);
         }
     }
 
