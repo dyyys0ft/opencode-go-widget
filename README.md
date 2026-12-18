@@ -8,12 +8,14 @@ taskbar tray icon.
 
 - **Tray icon** = a ring gauge with the **current (used) % of the 5-hour window**
 - **Click the icon** → a compact rounded widget with three circular ring gauges, each labelled:
-  - the small **OPENCODE GO** wordmark sits at the very top
+  - the small **OPENCODE GO** wordmark runs vertically along the left edge (reading bottom-to-top)
   - **5h** — rolling 5-hour window (% used)
   - **Week** — weekly limit, resets Monday 00:00 UTC
   - **Month** — monthly limit, billing period
   - The number shown is the **current usage (%)**; the ring arc fills with that same % used
   - **Colour by usage:** green when used is under 15% · yellow 15–80% · red above 80%
+- **Month resets** line under the rings shows when the monthly allowance resets, in your
+  local time (for example `Month resets Jan 8, 2027 · 2:44 AM`).
 - **Pin button** (top-right, tiny pushpin) → keeps the widget **always on screen** and always on top.
   Click it again to unpin; unpinned the widget hides as soon as it loses focus.
   While pinned you can drag it anywhere by its background; its position is remembered.

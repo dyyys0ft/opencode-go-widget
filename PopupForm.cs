@@ -1,12 +1,14 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
+using System.Globalization;
 
 namespace OpenCodeGoWidget;
 
 /// <summary>
-/// Compact always-on-top panel: three circular ring gauges labelled 5h · Wk · Mo
-/// and a pin button that keeps the widget visible on screen.
+/// Compact always-on-top panel: a vertical wordmark rail on the left, three
+/// circular ring gauges labelled 5h · Week · Month, a line showing when the
+/// monthly allowance resets, and a pin button that keeps the widget visible.
 /// Each ring shows the CURRENT (used) % and fills with it; colour by usage:
 /// green when used &lt; 15% (remaining &gt; 85), yellow 15..80%, red above 80%.
 /// </summary>
@@ -19,15 +21,18 @@ internal sealed class PopupForm : Form
     private static readonly Color TextFaint = Color.FromArgb(100, 116, 139);
     private static readonly Color Track = Color.FromArgb(44, 54, 70);
 
-    // Layout: header label on top, then 3 rings of 62px with 10px gaps, 10px side padding.
-    private const int W = 226;
-    private const int H = 142;
-    private const int PadX = 10;
-    private const int HeaderH = 20;
+    // Layout: vertical wordmark rail on the left, then 3 rings of 62px with 10px gaps,
+    // a monthly-reset line under them and the footer links at the bottom.
+    private const int W = 250;
+    private const int H = 158;
+    private const int RailW = 30;
+    private const int RingsLeft = 32;
     private const int RingSize = 62;
     private const int RingGap = 10;
-    private const int RingTop = 42;
+    private const int RingTop = 30;
     private const int LabelBelow = 16;
+    private const int ResetTop = 109;
+    private const int ResetH = 16;
     private const float CornerRadius = 12f;
 
     private UsageSnapshot _snap = UsageSnapshot.Empty;
@@ -211,26 +216,62 @@ internal sealed class PopupForm : Form
         using (var borderPen = new Pen(Border, 1f))
             g.DrawPath(borderPen, borderPath);
 
-        DrawHeader(g);
+        DrawWordmark(g);
         DrawRings(g);
         DrawTopButtons(g);
+        DrawMonthReset(g);
         DrawFooter(g);
     }
 
-    /// <summary>"OPENCODE GO" wordmark at the very top of the widget.</summary>
-    private void DrawHeader(Graphics g)
+    /// <summary>
+    /// "OPENCODE GO" wordmark in a rail along the left edge, rotated -90° so it
+    /// reads bottom-to-top. Centred both along the rail and across its width.
+    /// </summary>
+    private void DrawWordmark(Graphics g)
     {
         using var headerFont = new Font("Segoe UI", 7.5f, FontStyle.Bold, GraphicsUnit.Point);
         using var headerBrush = new SolidBrush(Color.FromArgb(148, 163, 184));
+        using var fmt = new StringFormat(StringFormat.GenericTypographic)
+        {
+            Alignment = StringAlignment.Near,
+            LineAlignment = StringAlignment.Center,
+            FormatFlags = StringFormatFlags.NoClip | StringFormatFlags.NoWrap
+        };
+
         // Manual letter spacing for a crisp, tiny wordmark.
         const string text = "OPENCODE GO";
-        float x = PadX + 1;
-        float y = 5;
-        foreach (char ch in text)
+        const float letterSpacing = 1.1f;
+        const float wordSpace = 3.4f;
+        var advances = new float[text.Length];
+        float total = 0;
+        for (int i = 0; i < text.Length; i++)
         {
-            g.DrawString(ch.ToString(), headerFont, headerBrush, x, y);
-            x += g.MeasureString(ch.ToString(), headerFont).Width + 0.6f;
+            float w = text[i] == ' '
+                ? wordSpace
+                : g.MeasureString(text[i].ToString(), headerFont, 1000, fmt).Width;
+            advances[i] = w;
+            total += w;
+            if (i < text.Length - 1) total += letterSpacing;
         }
+
+        var hint = g.TextRenderingHint;
+        var state = g.Save();
+        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit; // ClearType does not work on rotated text.
+        g.TranslateTransform(RailW / 2f, ClientSize.Height / 2f);
+        g.RotateTransform(-90f);
+        float x = -total / 2f;
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (text[i] != ' ')
+            {
+                // Local +x points up the screen and local +y points right after the rotation.
+                g.DrawString(text[i].ToString(), headerFont, headerBrush,
+                    new RectangleF(x, -10f, advances[i] + 2f, 20f), fmt);
+            }
+            x += advances[i] + (i < text.Length - 1 ? letterSpacing : 0);
+        }
+        g.Restore(state);
+        g.TextRenderingHint = hint;
     }
 
     /// <summary>Tiny pin (always on screen) + refresh buttons in the top-right corner.</summary>
@@ -272,7 +313,7 @@ internal sealed class PopupForm : Form
 
     private void DrawRings(Graphics g)
     {
-        int x = PadX;
+        int x = RingsLeft;
         DrawRing(g, x, RingTop, _snap.FiveHour, "5h");
         x += RingSize + RingGap;
         DrawRing(g, x, RingTop, _snap.Week, "Week");
@@ -314,11 +355,13 @@ internal sealed class PopupForm : Form
         }
 
         // Center value = CURRENT (used) %, white with a subtle tint in the label below.
-        using (var pctFont = new Font("Segoe UI", ok ? 14f : 12f, FontStyle.Bold, GraphicsUnit.Point))
+        // Shrink slightly for "100%" so it always stays on one line inside the ring.
+        string value = ok ? Math.Round(pctUsed) + "%" : "–";
+        float pctSize = !ok ? 12f : value.Length >= 4 ? 11f : 14f;
+        using (var pctFont = new Font("Segoe UI", pctSize, FontStyle.Bold, GraphicsUnit.Point))
         using (var pctBrush = new SolidBrush(ok ? TextMain : TextFaint))
-        using (var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+        using (var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap })
         {
-            string value = ok ? Math.Round(pctUsed) + "%" : "–";
             g.DrawString(value, pctFont, pctBrush, new RectangleF(rect.X, rect.Y - 1.5f, rect.Width, rect.Height), fmt);
         }
 
@@ -328,6 +371,71 @@ internal sealed class PopupForm : Form
         using var lfmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
         g.DrawString(label, labelFont, labelBrush,
             new RectangleF(x - 4, y + RingSize - 1, RingSize + 8, LabelBelow), lfmt);
+    }
+
+    /// <summary>
+    /// Shows when the monthly allowance resets, in the user's local time.
+    /// Reads <see cref="MeterInfo.ResetsAt"/> from the live snapshot so the date
+    /// reflects the account's real billing/allowance period.
+    /// </summary>
+    private void DrawMonthReset(Graphics g)
+    {
+        if (!_snap.Ok || _snap.Month == null) return;
+
+        const string prefix = "Month resets";
+        string when;
+        if (_snap.Month.ResetsAt is { } resetsAt)
+        {
+            when = resetsAt.ToLocalTime().ToString("MMM d, yyyy · h:mm tt", CultureInfo.InvariantCulture);
+        }
+        else
+        {
+            when = "time unavailable";
+        }
+
+        using var fmt = new StringFormat(StringFormat.GenericTypographic)
+        {
+            Alignment = StringAlignment.Near,
+            LineAlignment = StringAlignment.Center,
+            FormatFlags = StringFormatFlags.NoWrap
+        };
+
+        const float gap = 3.5f;
+        float areaX = RingsLeft;
+        float areaW = ClientSize.Width - RingsLeft - 8;
+
+        // 7.5pt normally; shrink a touch only for the longest dates so the line
+        // always fits between the rail and the right edge.
+        float fontSize = 7.5f;
+        var prefixFont = new Font("Segoe UI", fontSize, FontStyle.Regular, GraphicsUnit.Point);
+        var whenFont = new Font("Segoe UI", fontSize, FontStyle.Bold, GraphicsUnit.Point);
+        float prefixW = g.MeasureString(prefix, prefixFont, 1000, fmt).Width;
+        float whenW = g.MeasureString(when, whenFont, 1000, fmt).Width;
+        float totalW = prefixW + gap + whenW;
+        if (totalW > areaW)
+        {
+            float fitted = Math.Max(6.5f, fontSize * areaW / totalW);
+            prefixFont.Dispose();
+            whenFont.Dispose();
+            prefixFont = new Font("Segoe UI", fitted, FontStyle.Regular, GraphicsUnit.Point);
+            whenFont = new Font("Segoe UI", fitted, FontStyle.Bold, GraphicsUnit.Point);
+            prefixW = g.MeasureString(prefix, prefixFont, 1000, fmt).Width;
+            whenW = g.MeasureString(when, whenFont, 1000, fmt).Width;
+            totalW = prefixW + gap + whenW;
+        }
+
+        using var prefixBrush = new SolidBrush(TextDim);
+        using var whenBrush = new SolidBrush(TextMain);
+        using (prefixFont)
+        using (whenFont)
+        {
+            float startX = areaX + Math.Max(0, (areaW - totalW) / 2f);
+
+            g.DrawString(prefix, prefixFont, prefixBrush,
+                new RectangleF(startX, ResetTop, prefixW + 2, ResetH), fmt);
+            g.DrawString(when, whenFont, whenBrush,
+                new RectangleF(startX + prefixW + gap, ResetTop, whenW + 2, ResetH), fmt);
+        }
     }
 
     /// <summary>Row of tiny text links under the rings: Settings · Console · Quit.</summary>
